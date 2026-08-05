@@ -1,4 +1,4 @@
-const API_URL = "https://pokeapi.co/api/v2";
+const API_URL = "https://pokeapi.co/api/v2/pokemon";
 
 interface PokemonAPIResponse{
     count: number;
@@ -24,7 +24,7 @@ interface PokemonPage {
 }
 
 export async function getPokemonList(Limit = 20, offset = 0) {
-    const response = await fetch(`${API_URL}?{Limit}&offset=${offset}`);
+    const response = await fetch(`${API_URL}?limit=${Limit}&offset=${offset}`);
 
     if (!response.ok) {
         throw new Error("Não foi possível carregar a lista de pokémon.");

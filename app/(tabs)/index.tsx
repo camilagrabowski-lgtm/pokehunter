@@ -1,4 +1,4 @@
-import { ActivityIndicatorComponent, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { useEffect, useState } from "react";
 import * as Location from "expo-location";
 import MapView from "react-native-maps";
@@ -45,7 +45,7 @@ export default function MapScreen() {
   if (!location) {
     return (
       <View>
-        <ActivityIndicatorComponent size="large" color="red" />
+        <ActivityIndicator size="large" color="red" />
         <Text style={styles.loadingText}>Buscando sua localização...</Text>
       </View>
     )

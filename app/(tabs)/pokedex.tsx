@@ -2,7 +2,7 @@ import CameraButton from "@/components/CameraButton";
 import PokemonItem from "@/components/PokemonItem";
 import { getPokemonList, Pokemon } from "@/services/pokeapi";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   StyleSheet,
   Text,
@@ -81,7 +81,7 @@ export default function PokedexScreen() {
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
+    height: "100%",
     backgroundColor: "#1e1e1e",
   },
 
@@ -101,7 +101,7 @@ const styles = StyleSheet.create({
   },
 
   main: {
-    flex: 1,
+    height: "100%",
     backgroundColor: "#121212",
   },
   list: {

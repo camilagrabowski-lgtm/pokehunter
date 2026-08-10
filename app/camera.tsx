@@ -1,14 +1,62 @@
-import { FontAwesome } from "@expo/vector-icons";
-import { CameraView, useCameraPermissions } from "expo-camera";
+import { FontAwesome, MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
+import { BarcodeScanningResult, CameraType, CameraView, FlashMode, useCameraPermissions } from "expo-camera";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { StyleSheet, ActivityIndicator, View, Text, TouchableOpacity, Pressable } from "react-native";
-import { Overlay } from "react-native-maps";
+import { useRef, useState } from "react";
+import { StyleSheet, ActivityIndicator, View, Text, TouchableOpacity, Pressable, Alert } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { BottomTabs } from "react-native-screens";
+import * as MediaLibrary from "expo-media-library";
 
 export default function CameraScreen() {
   const [permission, requestPermission] = useCameraPermissions();
+  const cameraRef = useRef<CameraView>(null);
+  const [facing, setFacing] = useState<CameraType>("back");
+  const [flash, setFlash] = useState<FlashMode>("off");
+  const [takingPicture, SetTakingPicture] = useState(false);
+  const [scanned, setScanned] = useState(false);
+
+  function toggleCameraFacing() {
+    setFacing((oldState) => oldState === "back" ? "front" : "back");
+  }
+
+  function toggleCameraFlash() {
+    setFlash((oldState) => oldState === "off" ? "on" : "off");
+  }
+
+  async function takePicture() {
+    if (!cameraRef.current || takingPicture) return;
+
+    SetTakingPicture(true);
+    
+      const mediaLibrary = await MediaLibrary.requestPermissionsAsync();
+
+      if (mediaLibrary.status !== "granted" ) {
+        Alert.alert(
+          "Permissão necessária",
+          "Permita o acesso às fotos para salvar na galeria.",
+        );
+        return;
+      }
+    cameraRef.current
+    .takePictureAsync()
+    .then((photo) => {
+      MediaLibrary.saveToLibraryAsync(photo.uri).then(() =>
+        Alert.alert("Foto salva!"),
+      );
+    })
+    .catch((error) => {
+      console.error(error);
+      Alert.alert("Erro", "Não foi possível capturar a foto");
+    })
+    .finally(() => SetTakingPicture(false));
+  }
+
+  async function handleBarcodeScanned(result:BarcodeScanningResult) {
+    if (scanned) return;
+
+    setScanned(true);
+    Alert.alert("QR Code", result.data);
+  }
 
   if (!permission) {
     return (
@@ -46,20 +94,31 @@ export default function CameraScreen() {
       <StatusBar hidden />
 
       <CameraView 
-        style={styles.camera}
+      style={styles.camera} 
+      ref={cameraRef} 
+      facing={facing} 
+      flash={flash} 
+      barcodeScannerSettings={{
+        barcodeTypes: ["qr"]
+      }}
+      onBarcodeScanned={handleBarcodeScanned}
       />
 
-      <SafeAreaView style={styles.overlay} edges={["top"]}
-      >
+      <SafeAreaView style={styles.overlay} edges={["top"]}>
         <View style={styles.topControls}>
           <Pressable style={styles.controlButton} onPress={router.back}>
             <FontAwesome name="close" size={24}
             color="white" />
           </Pressable>
           
-          <Pressable style={[styles.controlButton]}>
-            <FontAwesome name="bolt" size={24}
-            color="white" />
+          <Pressable style={[styles.controlButton,
+            flash === "on" && styles.activeControlButton,
+          ]} 
+          onPress={toggleCameraFlash}
+          >
+            <FontAwesome name="bolt" 
+            size={24} 
+            color={flash === "on" ? "#ffd60a" : "white"} />
           </Pressable>
         </View>
 
@@ -70,13 +129,22 @@ export default function CameraScreen() {
           <View style={styles.cameraControls}>
             <View style={styles.sideButton} />
 
-            <Pressable style={styles.captureButtonOuter}>
-              <View 
-                style={[styles.captureButtonInner]}
-              />
+            <Pressable style={styles.captureButtonOuter} 
+            onPress={takePicture} 
+            disabled={takingPicture}
+            >
+              <View style={[styles.captureButtonInner,
+              takingPicture && styles.captureButtonPressed,
+              ]} >
+                <MaterialIcons 
+                name="catching-pokemon"
+                size={takingPicture ? 56 : 64}
+                color="black"
+                />
+              </View>
             </Pressable>
 
-            <Pressable style={styles.sideButton}>
+            <Pressable style={styles.sideButton} onPress={toggleCameraFacing}>
               <View style={styles.flipeButton}>
                 <FontAwesome name="refresh" size={24}
                 color="white" />
@@ -192,6 +260,15 @@ const styles = StyleSheet.create({
     height: 64,
     borderRadius: 32,
     backgroundColor: "white",
+  },
+  captureButtonPressed: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    opacity: 0.7,
+  },
+  activeControlButton: {
+    backgroundColor: "rgba(255, 255, 255,0.2)",
   },
   sideButton: {
     width: 52,

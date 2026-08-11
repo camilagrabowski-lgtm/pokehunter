@@ -1,61 +1,98 @@
 import { FontAwesome, MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
-import { BarcodeScanningResult, CameraType, CameraView, FlashMode, useCameraPermissions } from "expo-camera";
+import {
+  BarcodeScanningResult,
+  CameraType,
+  CameraView,
+  FlashMode,
+  useCameraPermissions,
+} from "expo-camera";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useRef, useState } from "react";
-import { StyleSheet, ActivityIndicator, View, Text, TouchableOpacity, Pressable, Alert } from "react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import * as Location from "expo-location";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as MediaLibrary from "expo-media-library";
+import { saveCapturedPokemon } from "@/services/storage";
 
 export default function CameraScreen() {
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
   const [facing, setFacing] = useState<CameraType>("back");
   const [flash, setFlash] = useState<FlashMode>("off");
-  const [takingPicture, SetTakingPicture] = useState(false);
+  const [takingPicture, setTakingPicture] = useState(false);
   const [scanned, setScanned] = useState(false);
+  const [mode, setMode] = useState<"photo" | "scan">("scan");
 
   function toggleCameraFacing() {
-    setFacing((oldState) => oldState === "back" ? "front" : "back");
+    setFacing((oldState) => (oldState === "back" ? "front" : "back"));
   }
 
-  function toggleCameraFlash() {
-    setFlash((oldState) => oldState === "off" ? "on" : "off");
+  function toggleFlash() {
+    setFlash((oldState) => (oldState === "off" ? "on" : "off"));
   }
 
   async function takePicture() {
     if (!cameraRef.current || takingPicture) return;
 
-    SetTakingPicture(true);
-    
-      const mediaLibrary = await MediaLibrary.requestPermissionsAsync();
+    setTakingPicture(true);
+    const mediaLibrary = await MediaLibrary.requestPermissionsAsync();
 
-      if (mediaLibrary.status !== "granted" ) {
-        Alert.alert(
-          "Permissão necessária",
-          "Permita o acesso às fotos para salvar na galeria.",
-        );
-        return;
-      }
-    cameraRef.current
-    .takePictureAsync()
-    .then((photo) => {
-      MediaLibrary.saveToLibraryAsync(photo.uri).then(() =>
-        Alert.alert("Foto salva!"),
+    if (mediaLibrary.status !== "granted") {
+      Alert.alert(
+        "Permissão necessaria",
+        "permita o acesso as fotos para salvar na galeria.",
       );
-    })
-    .catch((error) => {
-      console.error(error);
-      Alert.alert("Erro", "Não foi possível capturar a foto");
-    })
-    .finally(() => SetTakingPicture(false));
+      return;
+    }
+    cameraRef.current
+      .takePictureAsync()
+      .then((photo) => {
+        MediaLibrary.saveToLibraryAsync(photo.uri).then(() =>
+          Alert.alert("foto salva!"),
+        );
+      })
+      .catch((error) => {
+        console.error(error);
+        Alert.alert("Erro", "Não foi possivel capturar a foto");
+      })
+      .finally(() => setTakingPicture(false));
   }
 
-  async function handleBarcodeScanned(result:BarcodeScanningResult) {
+  async function handleBarcodeScanned(result: BarcodeScanningResult) {
     if (scanned) return;
 
     setScanned(true);
-    Alert.alert("QR Code", result.data);
+    
+    const pokemonId = Number(result.data);
+
+    if(!Number.isInteger(pokemonId) || pokemonId <= 0) {
+      Alert.alert(
+        "QR Code inválido",
+        "O QR Code deve conter o ID  de um Pokémon.",
+        [
+          {
+            text: "tentar novamente",
+            onPress: () => setScanned(false),
+          },
+        ],
+      );
+    }
+
+    const location = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+    await saveCapturedPokemon(pokemonId, 
+      location.coords.latitude,
+      location.coords.longitude,
+    )
+
   }
 
   if (!permission) {
@@ -65,93 +102,124 @@ export default function CameraScreen() {
       </View>
     );
   }
-  
+
   if (!permission.granted) {
     return (
       <SafeAreaView style={styles.permissionContainer}>
-        <FontAwesome name="camera" size={54}
-        color="white" />
+        <FontAwesome name="camera" size={54} color="white" />
 
         <Text style={styles.permissionTitle}>Acesso à câmera</Text>
 
-        <Text style={styles.permissionText}>O Pokéhuter precisa de acesso à câmera para capturar o Pokémon</Text>
+        <Text style={styles.permissionText}>
+          O Pokéhunter precisa de acesso à câmera para capturar Pokémon.
+        </Text>
 
-        <TouchableOpacity style={styles.permissionButton}
-        onPress={requestPermission}
+        <TouchableOpacity
+          style={styles.permissionButton}
+          onPress={requestPermission}
         >
           <Text style={styles.permissionButtonText}>Permitir acesso</Text>
         </TouchableOpacity>
 
         <Pressable style={styles.cancelButton} onPress={router.back}>
-         <Text style={styles.cancelButtonText}>Voltar</Text>
+          <Text style={styles.cancelButtonText}>Voltar</Text>
         </Pressable>
       </SafeAreaView>
-    )
+    );
   }
 
   return (
     <View style={styles.container}>
       <StatusBar hidden />
 
-      <CameraView 
-      style={styles.camera} 
-      ref={cameraRef} 
-      facing={facing} 
-      flash={flash} 
-      barcodeScannerSettings={{
-        barcodeTypes: ["qr"]
-      }}
-      onBarcodeScanned={handleBarcodeScanned}
+      <CameraView
+        style={styles.camera}
+        ref={cameraRef}
+        facing={facing}
+        flash={flash}
+        barcodeScannerSettings={{
+          barcodeTypes: ["qr"]
+        }}
+        onBarcodeScanned={mode === "scan" && !scanned ? handleBarcodeScanned : undefined}
       />
 
       <SafeAreaView style={styles.overlay} edges={["top"]}>
         <View style={styles.topControls}>
           <Pressable style={styles.controlButton} onPress={router.back}>
-            <FontAwesome name="close" size={24}
-            color="white" />
+            <FontAwesome name="close" size={24} color="white" />
           </Pressable>
-          
-          <Pressable style={[styles.controlButton,
+
+          <Pressable style={[
+            styles.controlButton,
             flash === "on" && styles.activeControlButton,
-          ]} 
-          onPress={toggleCameraFlash}
+          ]}
+            onPress={toggleFlash}
           >
-            <FontAwesome name="bolt" 
-            size={24} 
-            color={flash === "on" ? "#ffd60a" : "white"} />
+            <FontAwesome
+              name="bolt"
+              size={24}
+              color={flash === "on" ? "#ffd60a" : "white"} />
           </Pressable>
         </View>
 
+        {
+          mode === "scan" && (
+            <View style={styles.scannerArea}>
+              <View style={styles.scannerFrame}>
+                <View style={[styles.scannerCorner, styles.scannerTopLeft]}/>
+                <View style={[styles.scannerCorner, styles.scannerTopRight]}/>
+                <View style={[styles.scannerCorner, styles.scannerBottomLeft]}/>
+                <View style={[styles.scannerCorner, styles.scannerBottomRight]}/>
+              </View>
+
+              <Text style={styles.scannerText}>Aponte para o QRCode para capturar o Pókemon</Text>
+            </View>
+          )}
+
         <View style={styles.bottomArea}>
           <View style={styles.modeContainer}>
-            <Text style={styles.activeMode}>FOTO</Text>
+            <Pressable onPress={() => setMode("scan")}>
+              <Text style={mode === "scan" ? styles.activeMode : styles.inactiveMode}
+              >
+                SCAN
+              </Text>
+            </Pressable>
+
+            <Pressable onPress={() => setMode("photo")}>
+              <Text style={mode === "photo" ? styles.activeMode : styles.inactiveMode}>FOTO</Text>
+            </Pressable>
           </View>
+
           <View style={styles.cameraControls}>
             <View style={styles.sideButton} />
 
-            <Pressable style={styles.captureButtonOuter} 
-            onPress={takePicture} 
-            disabled={takingPicture}
+            <Pressable
+              style={styles.captureButtonOuter}
+              onPress={takePicture}
+              disabled={takingPicture || mode === "scan"}
             >
-              <View style={[styles.captureButtonInner,
-              takingPicture && styles.captureButtonPressed,
-              ]} >
-                <MaterialIcons 
-                name="catching-pokemon"
-                size={takingPicture ? 56 : 64}
-                color="black"
+              <View
+                style={[
+                  styles.captureButtonInner,
+                  takingPicture && styles.captureButtonPressed,
+                ]}
+              >
+                <MaterialIcons
+                  name={mode === "photo" ? "catching-pokemon" : "qr-code-2"}
+                  size={takingPicture ? 56 : 64}
+                  color="black"
                 />
               </View>
             </Pressable>
 
             <Pressable style={styles.sideButton} onPress={toggleCameraFacing}>
-              <View style={styles.flipeButton}>
-                <FontAwesome name="refresh" size={24}
-                color="white" />
+              <View style={styles.flipButton}>
+                <FontAwesome name="refresh" size={24} color="white" />
               </View>
-
             </Pressable>
           </View>
+
+          <SafeAreaView edges={["bottom"]} />
         </View>
       </SafeAreaView>
     </View>
@@ -161,7 +229,7 @@ export default function CameraScreen() {
 const styles = StyleSheet.create({
   container: {
     height: "100%",
-    backgroundColor: "black"
+    backgroundColor: "black",
   },
   camera: {
     height: "100%",
@@ -171,7 +239,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 32,
-    backgroundColor: "#121212"
+    backgroundColor: "#121212",
   },
   permissionTitle: {
     marginTop: 24,
@@ -198,7 +266,7 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
   },
   cancelButton: {
-    marginTop: 18, 
+    marginTop: 18,
     padding: 10,
   },
   cancelButtonText: {
@@ -217,27 +285,35 @@ const styles = StyleSheet.create({
     paddingTop: 8,
   },
   controlButton: {
-    width: 44, 
+    width: 44,
     height: 44,
     borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(0,0,0,0.45)"
+    backgroundColor: "rgba(0,0,0,0.45)",
   },
   bottomArea: {
     paddingTop: 18,
     paddingHorizontal: 24,
     paddingBottom: 12,
-    backgroundColor: "rgba(0,0,0,0.75)",
+    backgroundColor: "rgba(0,0,0,0.72)",
+  },
+  activeControlButton: {
+    backgroundColor: "rgb(255, 255, 255,0.2)"
   },
   modeContainer: {
     flexDirection: "row",
     justifyContent: "center",
-    gap: 20,
+    gap: 28,
     marginBottom: 24,
   },
   activeMode: {
     color: "#ffd60a",
+    fontSize: 13,
+    fontWeight: "semibold",
+  },
+  inactiveMode: {
+    color: "#a3a3a3",
     fontSize: 13,
     fontWeight: "semibold",
   },
@@ -267,21 +343,69 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     opacity: 0.7,
   },
-  activeControlButton: {
-    backgroundColor: "rgba(255, 255, 255,0.2)",
-  },
   sideButton: {
     width: 52,
     height: 52,
     alignItems: "center",
     justifyContent: "center",
   },
-  flipeButton: {
+  flipButton: {
     width: 44,
     height: 44,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 22,
     backgroundColor: "rgba(35,35,35,0.9)",
-  }
+  },
+  scannerArea: {
+    alignItems: "center",
+  },
+  scannerFrame: {
+    width: 240,
+    height: 240,
+    position: "relative",
+  },
+  scannerCorner: {
+    position: "absolute",
+    width: 45,
+    height: 45,
+    borderColor: "white",
+  },
+  scannerTopLeft: {
+    top: 0,
+    left: 0,
+    borderTopWidth: 4,
+    borderLeftWidth: 4,
+    borderBottomLeftRadius: 12,
+  }, 
+  scannerTopRight: {
+    top: 0,
+    right: 0,
+    borderTopWidth: 4,
+    borderRightWidth: 4,
+    borderBottomRightRadius: 12, 
+  },
+  scannerBottomLeft: {
+    bottom: 0,
+    left: 0,
+    borderBottomWidth: 4,
+    borderLeftWidth: 4,
+    borderBottomLeftRadius: 12,
+  },
+  scannerBottomRight: {
+    bottom: 0,
+    right: 0,
+    borderBottomWidth: 4,
+    borderRightWidth: 4,
+    borderBottomRightRadius: 12,
+  },
+  scannerText: {
+    marginTop: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 18,
+    color: "white",
+    fontSize: 14,
+    backgroundColor: "rgba(0,0,0,0.55)",
+  },
 });

@@ -91,7 +91,8 @@ export default function CameraScreen() {
     await saveCapturedPokemon(pokemonId, 
       location.coords.latitude,
       location.coords.longitude,
-    )
+    );
+    router.push(`/pokemon/${pokemonId}`);
 
   }
 
